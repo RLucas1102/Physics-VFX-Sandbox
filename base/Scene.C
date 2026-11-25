@@ -30,6 +30,24 @@ void Scene::init(const std::vector<std::string>& args)
     // Define grids to store volumes and colors
     std::cout << "Setting up grids. . ." << std::endl;
 
+    // Define mesh objects
+    MeshSP soilMesh = mesh();
+    soilMesh->loadObj("models/soil/soil.obj");
+
+    MeshSP grassMesh = mesh();
+    grassMesh->loadObj("models/grass/grass.obj");
+
+    // Define grids to store volumes and colors
+    std::cout << "Creating Grids. . ." << std::endl;
+
+    float soilSize = 0.01;
+    VGSP<openvdb::FloatGrid> soilGrid = grid<openvdb::FloatGrid>();
+    soilGrid->initLevelSet(createLevelSet(soilMesh, soilSize));
+
+    float grassSize = 0.01;
+    VGSP<openvdb::FloatGrid> grassGrid = grid<openvdb::FloatGrid>();
+    grassGrid->initLevelSet(createLevelSet(grassMesh, grassSize));
+
     unsigned int seed = 2016;
     float noiseGridDim     = 256;
     float noiseVxSize      = 0.01;
@@ -93,24 +111,31 @@ void Scene::init(const std::vector<std::string>& args)
     terrain1 = Intersection(terrain1, plane3);
     terrain1 = Intersection(terrain1, plane4);
     terrain1 = Intersection(terrain1, plane5);
-        
-    VSP<openvdb::Vec3s> material = constant(openvdb::Vec3s(0.2471f, 0.6078f, 0.0431f));
+
+    VSP<openvdb::Vec3s> brown_material = constant(openvdb::Vec3s(0.1061, 0.0587, 0.0071));
+    VSP<openvdb::Vec3s> grass_material = constant(openvdb::Vec3s(0.0624, 0.2007, 0.0555));
 
     std::cout << "Done!" << std::endl;
 
     // Stamp volumes into grids
     std::cout << "Stamping . . ." << std::endl;
 
-    // terrainGrid->stamp(terrain1);
-
-    // writeGrid<openvdb::FloatGrid>(terrainGrid, "grassy_terrain", "VDBgrids/GrassyTerrain.vdb");
-
     std::cout << "Done!" << std::endl;
 
     // Create gridded fields
     std::cout << "Gridding and manipulating fields. . ." << std::endl;
 
-    VSP<float> combined = terrain1;
+    VSP<float> griddedSoil = gridField<openvdb::FloatGrid, float>(soilGrid);
+    griddedSoil = -griddedSoil;
+    griddedSoil = scale(griddedSoil, 1.02);
+    griddedSoil = translate(griddedSoil, Vector(0, -0.01, 0));
+
+    VSP<float> griddedGrass = gridField<openvdb::FloatGrid, float>(grassGrid);
+    griddedGrass = -griddedGrass;
+    griddedGrass = translate(griddedGrass, Vector(0, 0.05, 0));
+    griddedGrass = Cutout(griddedGrass, griddedSoil);
+    
+    VSP<float> combined = Union(griddedGrass, griddedSoil);
 
     std::cout << "Done!" << std::endl;
 
@@ -123,7 +148,7 @@ void Scene::init(const std::vector<std::string>& args)
     openvdb::CoordBBox DSMBBox = openvdb::CoordBBox(openvdb::Coord(-DSMGridDim, -DSMGridDim, -DSMGridDim),
                                                     openvdb::Coord( DSMGridDim,  DSMGridDim,  DSMGridDim));
 
-    Light key = pointLight(Vector(1,5,1), Color(0.7, 0.7, 0.7, 0.0));
+    Light key = pointLight(Vector(1,5,1), Color(1, 1, 1, 0.0));
     key->setKappa(1.0);
     key->setDs(0.01);
     key->createDSM(mask(combined), DSMBBox, DSMVxSize, DSMDg);
@@ -159,7 +184,8 @@ void Scene::init(const std::vector<std::string>& args)
     std::cout << "Finalizing scene. . ." << std::endl;
     
     VSP<Color> output = constant(Color(0,0,0,0));
-    output = output * mask(-combined) + toColor(material) * mask(combined);
+    output = output * mask(-griddedSoil) + toColor(brown_material) * mask(griddedSoil);
+    output = output * mask(-griddedGrass) + toColor(grass_material) * mask(griddedGrass);
 
     // Set member variables
     _volumes.push_back(clamp(combined * constant(300.0f), 0.0f, 5.0f));
