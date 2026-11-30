@@ -15,38 +15,27 @@ std::shared_ptr<Scene> Scene::pScene = nullptr;
 
 void Scene::init(const std::vector<std::string>& args)
 {
-    // Put all objects/volumes/lights/colors in here
     
     openvdb::initialize();
     
-    // Setup camera
+    // -------
+    // Camera
+    // -------
+
     std::cout << "Setting up camera. . ." << std::endl;
     
     float zdist = 15;
     this->setupCamera(zdist);
     
     std::cout << "Done!" << std::endl;
+    
+    // -------------------------------------------------------
 
-    // Define grids to store volumes and colors
-    std::cout << "Setting up grids. . ." << std::endl;
+    // ------
+    // Noise
+    // ------
 
-    // Define mesh objects
-    MeshSP soilMesh = mesh();
-    soilMesh->loadObj("models/soil/soil.obj");
-
-    MeshSP grassMesh = mesh();
-    grassMesh->loadObj("models/grass/grass.obj");
-
-    // Define grids to store volumes and colors
-    std::cout << "Creating Grids. . ." << std::endl;
-
-    float soilSize = 0.01;
-    VGSP<openvdb::FloatGrid> soilGrid = grid<openvdb::FloatGrid>();
-    soilGrid->initLevelSet(createLevelSet(soilMesh, soilSize));
-
-    float grassSize = 0.01;
-    VGSP<openvdb::FloatGrid> grassGrid = grid<openvdb::FloatGrid>();
-    grassGrid->initLevelSet(createLevelSet(grassMesh, grassSize));
+    std::cout << "Creating noise grid. . ." << std::endl;
 
     unsigned int seed = 2016;
     float noiseGridDim     = 256;
@@ -56,88 +45,260 @@ void Scene::init(const std::vector<std::string>& args)
     Noise<openvdb::Vec3s> noiseGrid = std::make_shared<ValueNoise<openvdb::Vec3s>>(seed, noiseBBox, noiseVxSize);
     
     std::cout << "Done!" << std::endl;
+    
+    // -------------------------------------------------------
 
-    // Define volumes in scene
-    std::cout << "Creating volumes . . ." << std::endl;
+    // -----
+    // Cave
+    // -----
+    std::cout << "Creating cave. . ." << std::endl;
 
-    float r3 = 0.005;
-    float g3 = 4.0;
-    float f3 = 0.01;
-    float l3 = 3.0;
-    openvdb::Vec3s xt3(0,0,0);
-    int ly3 = 5;
+    float r5 = 0.7;
+    float g5 = 0.7;
+    float f5 = 3.0;
+    float l5 = 2.0;
+    openvdb::Vec3s xt5(0,0,0);
+    int ly5 = 7;
 
-    NoiseParams N3 = noiseParams(r3, g3, f3, l3, xt3, ly3);
+    NoiseParams N5 = noiseParams(r5, g5, f5, l5, xt5, ly5);
+    
+    VSP<float> cave = pyroSphere(noiseGrid, 0.5f, 0.7f, N5);
+    cave = scale(cave, 2.0f);
+    cave = translate(cave, Vector(-2.2, -0.3, -2.2));
+    
+    float r6 = 0.7;
+    float g6 = 0.7;
+    float f6 = 1.0;
+    float l6 = 2.0;
+    openvdb::Vec3s xt6(0,0,0);
+    int ly6 = 7;
 
-    float gamma1 = 1.0f;
-    float gamma2 = 0.7f;
-    float amp1 = 1.0;
-    float amp2 = 0.0;
-    float transition = 0.3;
+    NoiseParams N6 = noiseParams(r6, g6, f6, l6, xt6, ly6);
 
-    TerrainParams T1 = terrainParams(gamma1, gamma2, amp1, amp2, transition);
+    VSP<float> caveEntrance = pyroSphere(noiseGrid, 0.5f, 0.7f, N6);
+    caveEntrance = scale(caveEntrance, 0.9f);
+    caveEntrance = translate(caveEntrance, Vector(-1.2, -0.3, -1.5));
 
-    float r4 = 0.99;
-    float g4 = 0.99;
-    float f4 = 0.1;
-    float l4 = 5.0;
-    openvdb::Vec3s xt4(0,0,0);
-    int ly4 = 7;
+    cave = Cutout(cave, caveEntrance);
 
-    NoiseParams N4 = noiseParams(r4, g4, f4, l4, xt4, ly4);
+    VSP<float> caveSpout = pyroSphere(noiseGrid, 0.5f, 0.7f, N6);
+    caveSpout = scale(caveSpout, 0.8f);
+    caveSpout = translate(caveSpout, Vector(-2.2, 0.9, -2.2));
 
-    float gamma12 = 1.0f;
-    float gamma22 = 0.7f;
-    float amp12 = 1.0;
-    float amp22 = 1.0;
-    float transition2 = 0.3;
-
-    TerrainParams T2 = terrainParams(gamma12, gamma22, amp12, amp22, transition2);
-
-    openvdb::Vec3s N(0,1,0);
-    openvdb::Vec3s X0(0,-1,0);
-
-    VSP<float> terrain1 = terrain(noiseGrid, N, X0, N3, T1);
-    VSP<float> terrain2 = terrain(noiseGrid, N, X0, N4, T2);
-    VSP<float> plane1 = plane(Vector(-1, 0, 0), Vector(-4, 0, 0));
-    VSP<float> plane2 = plane(Vector( 1, 0, 0), Vector( 4, 0, 0));
-    VSP<float> plane3 = plane(Vector( 0, 0,-1), Vector( 0, 0,-4));
-    VSP<float> plane4 = plane(Vector( 0, 0, 1), Vector( 0, 0, 4));
-    VSP<float> plane5 = plane(Vector( 0,-1, 0), Vector( 0,-2, 0));
-
-    terrain1 = terrain1 + terrain2;
-    terrain1 = Intersection(terrain1, plane1);
-    terrain1 = Intersection(terrain1, plane2);
-    terrain1 = Intersection(terrain1, plane3);
-    terrain1 = Intersection(terrain1, plane4);
-    terrain1 = Intersection(terrain1, plane5);
-
-    VSP<openvdb::Vec3s> brown_material = constant(openvdb::Vec3s(0.1061, 0.0587, 0.0071));
-    VSP<openvdb::Vec3s> grass_material = constant(openvdb::Vec3s(0.0624, 0.2007, 0.0555));
+    cave = Cutout(cave, caveSpout);
 
     std::cout << "Done!" << std::endl;
 
-    // Stamp volumes into grids
-    std::cout << "Stamping . . ." << std::endl;
+    // -------------------------------------------------------
+
+    // ---------
+    // Monument
+    // ---------
+
+    std::cout << "Creating monument. . ." << std::endl;
+
+    MeshSP monumentMesh = mesh();
+    monumentMesh->loadObj("models/easter_island_head/source/Moai/easter_island_head.obj");
+    
+    float monumentSize = 0.01;
+    VGSP<openvdb::FloatGrid> monumentGrid = grid<openvdb::FloatGrid>();
+    monumentGrid->initLevelSet(createLevelSet(monumentMesh, monumentSize));
+    
+    VSP<float> griddedMonument = gridField<openvdb::FloatGrid, float>(monumentGrid);
+    griddedMonument = -griddedMonument;
+    griddedMonument = rotate(griddedMonument, -51,  Vector(1,0,0));
+    griddedMonument = rotate(griddedMonument,  114.771, Vector(0,1,0));
+    griddedMonument = rotate(griddedMonument,  11.614,  Vector(0,0,1));
+    griddedMonument = translate(griddedMonument, Vector(3.06, -0.151, 2.553));
 
     std::cout << "Done!" << std::endl;
 
-    // Create gridded fields
-    std::cout << "Gridding and manipulating fields. . ." << std::endl;
+    // -------------------------------------------------------
 
+    // ------------
+    // Land bridge
+    // ------------
+
+    std::cout << "Creating land bridge. . ." << std::endl;
+
+    VSP<float> landBridge = torus(1.5f, 0.25f, Vector(0,1,0));
+    landBridge = rotate(landBridge, 90.0f * M_PI / 180.0, Vector(1,0,0));
+    landBridge = rotate(landBridge, -45.0f * M_PI / 180.0, Vector(0,1,0));
+    landBridge = translate(landBridge, Vector(0, -1.271, 1.421));
+
+    float r7 = 0.8;
+    float g7 = 0.8;
+    float f7 = 8.0;
+    float l7 = 3.0;
+    openvdb::Vec3s xt7(0,0,0);
+    int ly7 = 7;
+
+    NoiseParams N7 = noiseParams(r7, g7, f7, l7, xt7, ly7);
+    landBridge = landBridge + (constant(4.0f) * noise(noiseGrid, N6));
+
+    std::cout << "Done!" << std::endl;
+
+    // -------------------------------------------------------
+
+    // --------
+    // Bunnies
+    // --------
+
+    std::cout << "Creating bunnies. . ." << std::endl;
+
+    MeshSP bunny1Mesh = mesh();
+    bunny1Mesh->loadObj("models/bunnyFixed/bunny_fixed.obj");
+
+    float bunny1VxSize = 0.01;
+    VGSP<openvdb::FloatGrid> bunny1Grid = grid<openvdb::FloatGrid>();
+    bunny1Grid->initLevelSet(createLevelSet(bunny1Mesh, bunny1VxSize));
+    
+    VSP<float> griddedbunny1 = gridField<openvdb::FloatGrid, float>(bunny1Grid);
+    griddedbunny1 = -griddedbunny1;
+    griddedbunny1 = scale(griddedbunny1, 0.1);
+    griddedbunny1 = translate(griddedbunny1, Vector(-2.708, -0.048, 0));
+    
+    MeshSP bunny2Mesh = mesh();
+    bunny2Mesh->loadObj("models/bunnyFixed/bunny_fixed.obj");
+
+    float bunny2VxSize = 0.01;
+    VGSP<openvdb::FloatGrid> bunny2Grid = grid<openvdb::FloatGrid>();
+    bunny2Grid->initLevelSet(createLevelSet(bunny2Mesh, bunny2VxSize));
+    
+    VSP<float> griddedbunny2 = gridField<openvdb::FloatGrid, float>(bunny2Grid);
+    griddedbunny2 = -griddedbunny2;
+    griddedbunny2 = scale(griddedbunny2, 0.1);
+    griddedbunny2 = rotate(griddedbunny2, -41.618 * M_PI / 180.0f, Vector(0,1,0));
+    griddedbunny2 = translate(griddedbunny2, Vector(1.735, -0.132, 0));
+    
+    MeshSP bunny3Mesh = mesh();
+    bunny3Mesh->loadObj("models/bunnyFixed/bunny_fixed.obj");
+
+    float bunny3VxSize = 0.01;
+    VGSP<openvdb::FloatGrid> bunny3Grid = grid<openvdb::FloatGrid>();
+    bunny3Grid->initLevelSet(createLevelSet(bunny3Mesh, bunny3VxSize));
+    
+    VSP<float> griddedbunny3 = gridField<openvdb::FloatGrid, float>(bunny3Grid);
+    griddedbunny3 = -griddedbunny3;
+    griddedbunny3 = scale(griddedbunny3, 0.1);
+    griddedbunny3 = rotate(griddedbunny3, 37.785 * M_PI / 180.0f, Vector(0,1,0));
+    griddedbunny3 = translate(griddedbunny3, Vector(-0.269, -1.137, 3.508));
+    
+    MeshSP bunny4Mesh = mesh();
+    bunny4Mesh->loadObj("models/bunnyFixed/bunny_fixed.obj");
+
+    float bunny4VxSize = 0.01;
+    VGSP<openvdb::FloatGrid> bunny4Grid = grid<openvdb::FloatGrid>();
+    bunny4Grid->initLevelSet(createLevelSet(bunny4Mesh, bunny4VxSize));
+    
+    VSP<float> griddedbunny4 = gridField<openvdb::FloatGrid, float>(bunny4Grid);
+    griddedbunny4 = -griddedbunny4;
+    griddedbunny4 = scale(griddedbunny4, 0.1);
+    griddedbunny4 = rotate(griddedbunny4, -29.264 * M_PI / 180.0f, Vector(0,1,0));
+    griddedbunny4 = translate(griddedbunny4, Vector(1.267, -0.131, -2.116));
+
+    MeshSP bunny5Mesh = mesh();
+    bunny5Mesh->loadObj("models/bunnyFixed/bunny_fixed.obj");
+
+    float bunny5VxSize = 0.01;
+    VGSP<openvdb::FloatGrid> bunny5Grid = grid<openvdb::FloatGrid>();
+    bunny5Grid->initLevelSet(createLevelSet(bunny5Mesh, bunny5VxSize));
+    
+    VSP<float> griddedbunny5 = gridField<openvdb::FloatGrid, float>(bunny5Grid);
+    griddedbunny5 = -griddedbunny5;
+    griddedbunny5 = scale(griddedbunny5, 0.1);
+    griddedbunny5 = rotate(griddedbunny5, 59.979 * M_PI / 180.0f, Vector(0,1,0));
+    griddedbunny5 = translate(griddedbunny5, Vector(-1.643, -0.717, 2.791));
+
+    std::cout << "Done!" << std::endl;
+   
+    // -------------------------------------------------------
+    
+    // --------
+    // Terrain
+    // --------
+    std::cout << "Loading terrain mesh. . ." << std::endl;
+
+    MeshSP soilMesh = mesh();
+    soilMesh->loadObj("models/soil/soil.obj");
+    
+    float soilSize = 0.01;
+    VGSP<openvdb::FloatGrid> soilGrid = grid<openvdb::FloatGrid>();
+    soilGrid->initLevelSet(createLevelSet(soilMesh, soilSize));
+    
     VSP<float> griddedSoil = gridField<openvdb::FloatGrid, float>(soilGrid);
     griddedSoil = -griddedSoil;
     griddedSoil = scale(griddedSoil, 1.02);
     griddedSoil = translate(griddedSoil, Vector(0, -0.01, 0));
 
+    MeshSP grassMesh = mesh();
+    grassMesh->loadObj("models/grass/grass.obj");
+
+    float grassSize = 0.01;
+    VGSP<openvdb::FloatGrid> grassGrid = grid<openvdb::FloatGrid>();
+    grassGrid->initLevelSet(createLevelSet(grassMesh, grassSize));
+    
     VSP<float> griddedGrass = gridField<openvdb::FloatGrid, float>(grassGrid);
     griddedGrass = -griddedGrass;
     griddedGrass = translate(griddedGrass, Vector(0, 0.05, 0));
     griddedGrass = Cutout(griddedGrass, griddedSoil);
-    
-    VSP<float> combined = Union(griddedGrass, griddedSoil);
+    griddedGrass = Cutout(griddedGrass, cave);
+    griddedGrass = Cutout(griddedGrass, griddedMonument);
+    griddedGrass = Cutout(griddedGrass, landBridge);
+    griddedGrass = Cutout(griddedGrass, griddedbunny1);
+    griddedGrass = Cutout(griddedGrass, griddedbunny2);
+    griddedGrass = Cutout(griddedGrass, griddedbunny3);
+    griddedGrass = Cutout(griddedGrass, griddedbunny4);
+    griddedGrass = Cutout(griddedGrass, griddedbunny5);
 
     std::cout << "Done!" << std::endl;
+
+    // -------------------------------------------------------
+    
+    // ----------
+    // Materials
+    // ----------
+
+    VSP<openvdb::Vec3s> brown_material      = constant(openvdb::Vec3s(0.1061, 0.0587, 0.0071));
+    VSP<openvdb::Vec3s> grass_material      = constant(openvdb::Vec3s(0.0624, 0.2007, 0.0555));
+    VSP<openvdb::Vec3s> stone_material      = constant(openvdb::Vec3s(0.05, 0.05, 0.05));
+    VSP<openvdb::Vec3s> cream_material      = constant(openvdb::Vec3s(0.1, 0.0992, 0.0816));
+    
+    // -------------------------------------------------------
+    
+    // ------------------
+    // Combining volumes
+    // ------------------
+    
+    VSP<Color> output = constant(Color(0,0,0,0));
+    
+    VSP<float> combined = griddedSoil;
+    combined = Union(combined, griddedGrass);
+    combined = Union(combined, griddedMonument);
+    combined = Union(combined, cave);
+    combined = Union(combined, landBridge);
+    combined = Union(combined, griddedbunny1);
+    combined = Union(combined, griddedbunny2);
+    combined = Union(combined, griddedbunny3);
+    combined = Union(combined, griddedbunny4);
+    combined = Union(combined, griddedbunny5);
+
+    output = output * mask(-griddedSoil) + toColor(brown_material) * mask(griddedSoil);
+    output = output * mask(-cave) + toColor(brown_material) * mask(cave);
+    output = output * mask(-griddedMonument) + toColor(stone_material) * mask(griddedMonument);
+    output = output * mask(-landBridge) + toColor(brown_material) * mask(landBridge);
+    output = output * mask(-griddedbunny1) + toColor(cream_material) * mask(griddedbunny1);
+    output = output * mask(-griddedbunny2) + toColor(cream_material) * mask(griddedbunny2);
+    output = output * mask(-griddedbunny3) + toColor(cream_material) * mask(griddedbunny3);
+    output = output * mask(-griddedbunny4) + toColor(cream_material) * mask(griddedbunny4);
+    output = output * mask(-griddedbunny5) + toColor(cream_material) * mask(griddedbunny5);
+    output = output * mask(-griddedGrass)  + toColor(grass_material) * mask(griddedGrass);
+    
+    // -------------------------------------------------------
+
+    // -------
+    // Lights
+    // -------
 
     // Create Deep Shadow Maps
     std::cout << "Creating Deep Shadow Maps. . ." << std::endl;
@@ -153,48 +314,21 @@ void Scene::init(const std::vector<std::string>& args)
     key->setDs(0.01);
     key->createDSM(mask(combined), DSMBBox, DSMVxSize, DSMDg);
     
-    // float DSMGridDim     = 100;
-    // float DSMVxSize      = 0.05;
-    // float DSMDg          = 0.0;
-    // openvdb::CoordBBox DSMBBox = openvdb::CoordBBox(openvdb::Coord(-DSMGridDim + 50, -DSMGridDim + 50, -DSMGridDim + 50),
-    //                                                 openvdb::Coord( DSMGridDim + 50,  DSMGridDim + 50,  DSMGridDim + 50));
-    
-    // Light key = pointLight(Vector(4 + 4, 4 + 4, 4 + 4), Color(1.0, 0.1, 0.1, 0.0));
-    // key->setKappa(2);
-    // key->setDs(0.01);
-    // key->createDSM(mask(combined), DSMBBox, DSMVxSize, DSMDg);
-
     std::cout << "Key light done!" << std::endl;
 
-    // Light fill = pointLight(Vector(-4 + 4, -4 + 4, 4 + 4), Color(0.1, 0.1, 1.0, 0.0));
-    // fill->setKappa(4);
-    // fill->setDs(0.01);
-    // fill->createDSM(mask(combined), DSMBBox, DSMVxSize, DSMDg);
+    Light caveFire = pointLight(Vector(-2.2, -0.3, -2.2), Color(1, 0.75, 0.1, 0.0));
+    caveFire->setKappa(1.0);
+    caveFire->setDs(0.01);
+    caveFire->createDSM(mask(combined), DSMBBox, DSMVxSize, DSMDg);
 
-    // std::cout << "Fill light done!" << std::endl;
+    std::cout << "Cave Fire done!" << std::endl;
 
-    // Light rim = pointLight(Vector(4,0,-4), Color(0.1, 1.0, 0.1, 0.0));
-    // rim->setKappa(8);
-    // rim->setDs(0.01);
-    // rim->createDSM(mask(combined, DSMBBox, DSMVxSize, DSMDg);
+    // -------------------------------------------------------
 
-    // std::cout << "Rim light done!" << std::endl;
-
-    // Define where color is and is not
-    std::cout << "Finalizing scene. . ." << std::endl;
-    
-    VSP<Color> output = constant(Color(0,0,0,0));
-    output = output * mask(-griddedSoil) + toColor(brown_material) * mask(griddedSoil);
-    output = output * mask(-griddedGrass) + toColor(grass_material) * mask(griddedGrass);
-
-    // Set member variables
-    _volumes.push_back(clamp(combined * constant(300.0f), 0.0f, 5.0f));
+    _volumes.push_back(clamp(combined * constant(600.0f), 0.0f, 10.0f));
     _materials.push_back(output);
     _lights.push_back(key);
-    // _lights.push_back(fill);
-    // _lights.push_back(rim);
-
-    std::cout << "Done!" << std::endl;
+    _lights.push_back(caveFire);
 
     // Scene initialized
     _initialized = true;
@@ -205,8 +339,6 @@ void Scene::setupCamera(float zdist)
 {
     std::shared_ptr<Camera> cam = std::make_shared<Camera>();
     
-    // Vector pos = Vector(4,4,zdist);
-    // Vector lookAt = Vector(4,4,0);
     Vector pos = Vector(0,8,zdist);
     Vector lookAt = Vector(0,0,0);
     Vector view = lookAt - pos;
