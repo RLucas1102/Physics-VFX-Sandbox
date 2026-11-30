@@ -10,3 +10,6 @@ base/*.o
 
 #Grids
 /VDBgrids
+
+#Models
+/models/grass/grass.obj
