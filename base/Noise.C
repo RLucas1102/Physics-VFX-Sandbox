@@ -150,23 +150,23 @@ ValueNoise<T>::ValueNoise(unsigned int seed, openvdb::CoordBBox bbox, float vxSi
 // -----------
 // Noise Field
 // -----------
-NoiseField::NoiseField(const Noise<openvdb::Vec3s>& N) :
-    _noise(N)
+NoiseField::NoiseField(const Noise<openvdb::Vec3s>& N, const NoiseParams& nparams) :
+    _noise(N),
+    _nparams(nparams)
 {
 }
 
 const NoiseField::volumeDataType NoiseField::eval(const Vector &p) const
 { 
-    float roughness = 0.75;
-    float gain = 0.75;
-    float frequency = 0.01;
-    float lacunarity = 1;
+    float roughness = _nparams.roughness;
+    float gain = _nparams.gain;
+    float frequency = _nparams.frequency;
+    float lacunarity = _nparams.lacunarity;
     openvdb::Vec3s pos(p[0], p[1], p[2]);
-    openvdb::Vec3s xt(0,0,0);
-    int layers = 7;
+    openvdb::Vec3s xt = _nparams.translation;
+    float layers = _nparams.layers;
 
-    float value = fsn(_noise, roughness, gain, frequency, lacunarity, pos, xt, layers) * 10;
-    value = value - int(value);
+    float value = fsn(_noise, roughness, gain, frequency, lacunarity, pos, xt, layers);
 
     return value;
 
@@ -199,11 +199,9 @@ const PyroSphereField::volumeDataType PyroSphereField::eval(const Vector &p) con
 
     openvdb::Vec3s posClose = _radius * (pos / p.magnitude());
 
-    float value = std::pow(std::fabs(fsn(_noise, roughness, gain, frequency, lacunarity, posClose, xt, layers)), _gamma) * 2;
-    value = value - (int)value;
+    float value = std::pow(std::fabs(fsn(_noise, roughness, gain, frequency, lacunarity, posClose, xt, layers)), _gamma);
 
-
-    return sphereVal - value;
+    return sphereVal + value;
 
 }
 
@@ -509,9 +507,9 @@ float lux::fsn(const Noise<T>& noise,
 // -----------------
 // Helper functions
 // -----------------
-VSP<float> lux::noise(const Noise<openvdb::Vec3s>& N)
+VSP<float> lux::noise(const Noise<openvdb::Vec3s>& N, const NoiseParams& nparams)
 {
-    return std::make_shared<NoiseField>(N);
+    return std::make_shared<NoiseField>(N, nparams);
 }
 
 VSP<float> lux::pyroSphere(const Noise<openvdb::Vec3s>& N, float radius, float gamma, const NoiseParams& nparams)

@@ -153,13 +153,14 @@ namespace lux {
 
             using typename Volume<float>::volumeDataType;
 
-            NoiseField(const Noise<openvdb::Vec3s>& N);
+            NoiseField(const Noise<openvdb::Vec3s>& N, const NoiseParams& nparams);
             ~NoiseField() = default;
 
             const volumeDataType eval(const Vector& p) const override;
 
         private:
             Noise<openvdb::Vec3s> _noise;
+            NoiseParams _nparams;
     };
     
     // -----------------
@@ -299,7 +300,7 @@ namespace lux {
     // -----------------
     // Helper functions
     // -----------------
-    VSP<float> noise(const Noise<openvdb::Vec3s>& N);
+    VSP<float> noise(const Noise<openvdb::Vec3s>& N, const NoiseParams& nparams);
     VSP<float> pyroSphere(const Noise<openvdb::Vec3s>& N, float radius, float gamma, const NoiseParams& nparams);
     VSP<float> noiseRegion(const Noise<openvdb::Vec3s>& N, Vector cen, float radius, float fade, const NoiseParams& nparams);
     VSP<float> terrain(const Noise<openvdb::Vec3s>& No,
